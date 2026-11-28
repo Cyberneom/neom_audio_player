@@ -124,7 +124,7 @@ void main() {
       Sint.reset();
     });
 
-    testWidgets('hides Apoyar and Sesión Compartida for Public Domain tracks', (
+    testWidgets('hides Apoyar and Sesión for Public Domain tracks', (
       tester,
     ) async {
       final pdItem = MediaItemMapper.fromAppMediaItem(
@@ -154,11 +154,11 @@ void main() {
       );
 
       expect(find.textContaining('Apoyar'), findsNothing);
-      expect(find.textContaining('Sesión Compartida'), findsNothing);
+      expect(find.textContaining('Sesión'), findsNothing);
       expect(find.text('Sala'), findsNothing);
     });
 
-    testWidgets('shows Apoyar and Sesión Compartida for Gigmeout artist tracks', (
+    testWidgets('shows Apoyar and Sesión for Gigmeout artist tracks', (
       tester,
     ) async {
       final indieItem = MediaItemMapper.fromAppMediaItem(
@@ -188,7 +188,7 @@ void main() {
       );
 
       expect(find.textContaining('Apoyar'), findsNWidgets(2));
-      expect(find.text('Sesión Compartida'), findsOneWidget);
+      expect(find.text('Sesión'), findsOneWidget);
       expect(find.text('Sala'), findsOneWidget);
     });
 
@@ -235,13 +235,13 @@ void main() {
       );
 
       expect(find.textContaining('Apoyar'), findsOneWidget);
-      expect(find.text('Sesión Compartida'), findsOneWidget);
+      expect(find.text('Sesión'), findsOneWidget);
 
       current.value = pdItem;
       await tester.pump();
 
       expect(find.textContaining('Apoyar'), findsNothing);
-      expect(find.text('Sesión Compartida'), findsNothing);
+      expect(find.text('Sesión'), findsNothing);
     });
   });
 }

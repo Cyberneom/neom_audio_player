@@ -360,7 +360,7 @@ class _GigmeoutPlayerActionsBarState extends State<GigmeoutPlayerActionsBar> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      widget.compact ? 'Sala' : 'Sesión Compartida',
+                      widget.compact ? 'Sala' : 'Sesión',
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w600,

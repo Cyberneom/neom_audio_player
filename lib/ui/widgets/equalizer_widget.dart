@@ -58,64 +58,87 @@ class _EqualizerWidgetState extends State<EqualizerWidget> {
     final theme = Theme.of(context);
     final accent = widget.accentColor ?? theme.colorScheme.primary;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildEnableToggle(theme, accent),
-        if (_controller.isEnabled && _loaded) ...[
-          const SizedBox(height: 16),
-          _buildPresetRow(theme, accent),
-          const SizedBox(height: 20),
-          Expanded(child: _buildBandSliders(theme, accent)),
+    return Obx(() {
+      final isEnabled = _controller.isEnabled;
+
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildEnableToggle(theme, accent),
+          if (_loaded)
+            Expanded(
+              child: IgnorePointer(
+                ignoring: !isEnabled,
+                child: AnimatedOpacity(
+                  opacity: isEnabled ? 1.0 : 0.4,
+                  duration: const Duration(milliseconds: 200),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 16),
+                      _buildPresetRow(theme, accent, isEnabled),
+                      const SizedBox(height: 20),
+                      Expanded(
+                        child: _buildBandSliders(theme, accent, isEnabled),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
-      ],
-    );
+      );
+    });
   }
 
   Widget _buildEnableToggle(ThemeData theme, Color accent) {
-    return Obx(() => SwitchListTile(
+    return SwitchListTile(
       title: Text(AudioPlayerTranslationConstants.equalizer.tr, style: theme.textTheme.titleMedium),
       value: _controller.isEnabled,
       activeThumbColor: accent,
       onChanged: (value) async {
         await _controller.setEnabled(value);
         if (value) await _loadParameters();
-        setState(() {});
+        if (mounted) setState(() {});
       },
-    ));
-  }
-
-  Widget _buildPresetRow(ThemeData theme, Color accent) {
-    return SizedBox(
-      height: 36,
-      child: Obx(() => ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: AudioPlayerEqualizerPreset.values.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final preset = AudioPlayerEqualizerPreset.values[i];
-          final isActive = _controller.activePreset == preset;
-          return ChoiceChip(
-            label: Text(preset.displayName),
-            selected: isActive,
-            selectedColor: accent.withValues(alpha: 0.2),
-            labelStyle: TextStyle(
-              color: isActive ? accent : theme.textTheme.bodyMedium?.color,
-              fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-              fontSize: 12,
-            ),
-            onSelected: (_) async {
-              await _controller.applyPreset(preset);
-              await _loadParameters();
-            },
-          );
-        },
-      )),
     );
   }
 
-  Widget _buildBandSliders(ThemeData theme, Color accent) {
+  Widget _buildPresetRow(ThemeData theme, Color accent, bool isEnabled) {
+    final effectiveAccent = isEnabled ? accent : Colors.grey[600]!;
+    final activePreset = _controller.activePreset;
+
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: AudioPlayerEqualizerPreset.values.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final preset = AudioPlayerEqualizerPreset.values[i];
+          final isActive = activePreset == preset;
+          return ChoiceChip(
+            label: Text(preset.displayName),
+            selected: isActive,
+            selectedColor: effectiveAccent.withValues(alpha: 0.2),
+            labelStyle: TextStyle(
+              color: isActive ? effectiveAccent : theme.textTheme.bodyMedium?.color,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+              fontSize: 12,
+            ),
+            onSelected: isEnabled
+                ? (_) async {
+                    await _controller.applyPreset(preset);
+                    await _loadParameters();
+                  }
+                : null,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildBandSliders(ThemeData theme, Color accent, bool isEnabled) {
     if (_gains.isEmpty) return const SizedBox.shrink();
 
     return Row(
@@ -138,10 +161,12 @@ class _EqualizerWidgetState extends State<EqualizerWidget> {
                   min: _minDb,
                   max: _maxDb,
                   accent: accent,
-                  onChanged: (gain) async {
-                    setState(() => _gains[i] = gain);
-                    await _controller.setBandGain(i, gain);
-                  },
+                  onChanged: isEnabled
+                      ? (gain) async {
+                          setState(() => _gains[i] = gain);
+                          await _controller.setBandGain(i, gain);
+                        }
+                      : null,
                 ),
               ),
               Text(
@@ -164,7 +189,7 @@ class _VerticalBandSlider extends StatelessWidget {
   final double min;
   final double max;
   final Color accent;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChanged;
 
   const _VerticalBandSlider({
     required this.value,
