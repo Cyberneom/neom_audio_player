@@ -29,20 +29,58 @@ class AudioCacheStore {
     r'[\x00-\x1F\x7F-\x9F\u0085\u061C\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]',
   );
 
+  static final RegExp _androidUserRootBoundary = RegExp(
+    r'^/(?:data/user(?:_de)?|storage/emulated)/\d+$',
+  );
+
+  static const Set<String> _osRootBoundaries = <String>{
+    '/',
+    '/tmp',
+    '/var',
+    '/etc',
+    '/private/tmp',
+    '/private/var',
+    '/data/user/0',
+    '/data/user',
+    '/data/user_de/0',
+    '/data/user_de',
+    '/data/data',
+    '/data',
+    '/sdcard',
+    '/storage/self/primary',
+    '/storage/self',
+    '/storage/emulated/0',
+    '/storage/emulated',
+    '/storage',
+    '/mnt',
+    '/mnt/sdcard',
+  };
+
+  static bool _isOsRootBoundary(String path) {
+    final normalized = path.replaceAll(r'\', '/');
+    return _osRootBoundaries.contains(normalized) ||
+        _androidUserRootBoundary.hasMatch(normalized);
+  }
+
   /// Returns `true` when [targetPath] contains control/BiDi characters or any
-  /// directory component (excluding macOS root symlinks `/tmp`, `/var`, `/etc`)
-  /// is a symbolic link.
-  static bool hasSymlinkAncestor(String targetPath) {
+  /// directory component below OS-managed root boundaries (e.g. `/tmp`, `/var`,
+  /// `/etc`, `/data/user/0`, `/data/data`, `/storage/emulated/0`) is a
+  /// symbolic link.
+  static bool hasSymlinkAncestor(
+    String targetPath, {
+    @visibleForTesting bool Function(String path)? isLinkProbe,
+  }) {
     if (targetPath.isEmpty || _controlOrBidiChars.hasMatch(targetPath)) {
       return true;
     }
+    final checkLink = isLinkProbe ?? FileSystemEntity.isLinkSync;
     try {
       var current = File(targetPath).absolute.path;
       for (var depth = 0; depth < 64; depth++) {
-        if (current != '/tmp' &&
-            current != '/var' &&
-            current != '/etc' &&
-            FileSystemEntity.isLinkSync(current)) {
+        if (_isOsRootBoundary(current)) {
+          break;
+        }
+        if (checkLink(current)) {
           return true;
         }
         final parent = Directory(current).parent.path;
