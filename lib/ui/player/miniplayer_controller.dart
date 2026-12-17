@@ -156,13 +156,17 @@ class MiniPlayerController extends SintController implements MiniPlayerService {
     ]);
   }
 
-  /// Synchronous UI-side boundary check. The audio handler performs the
-  /// authoritative queue cleanup; this prevents even one frame of the prior
-  /// session's title/artwork from appearing while that async cleanup runs.
+  /// Synchronous UI-side boundary check. On logout (authenticated -> guest),
+  /// hides the prior account's item immediately before async cleanup runs.
+  /// On login (guest -> authenticated), preserves active playback UI so
+  /// ongoing audiolecturas/tracks continue seamlessly.
   MediaItem? get visibleMediaItem {
-    if (_mediaSessionCanPersist != null &&
-        _mediaSessionCanPersist != AppConfig.instance.canPersistUserActivity) {
+    final canPersist = AppConfig.instance.canPersistUserActivity;
+    if (_mediaSessionCanPersist == true && !canPersist) {
       return null;
+    }
+    if (_mediaSessionCanPersist == false && canPersist) {
+      _mediaSessionCanPersist = true;
     }
     return mediaItem.value;
   }

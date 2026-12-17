@@ -3,6 +3,7 @@ import 'package:sint/sint.dart';
 import 'package:neom_commons/utils/constants/translations/app_translation_constants.dart';
 import 'package:neom_sound/neom_sound.dart';
 
+import '../../../neom_audio_handler.dart';
 import '../../../utils/constants/audio_player_translation_constants.dart';
 import '../audio_player_controller.dart';
 
@@ -81,8 +82,9 @@ class PlayerOptionsMenu extends StatelessWidget {
 
         const PopupMenuDivider(),
 
-        // Go to artist
-        if (controller.mediaItem.value?.artist?.isNotEmpty ?? false)
+        // Go to artist (disabled for public-domain works with no platform profile)
+        if ((controller.mediaItem.value?.artist?.isNotEmpty ?? false) &&
+            !NeomAudioHandler.isPublicDomainMediaItem(controller.mediaItem.value))
           PopupMenuItem<String>(
             value: 'go_to_artist',
             child: Row(

@@ -25,11 +25,13 @@ import 'package:neom_core/domain/model/item_list.dart';
 import 'package:neom_core/domain/use_cases/audio_player_invoker_service.dart';
 import 'package:neom_core/domain/use_cases/user_service.dart';
 import 'package:neom_core/utils/constants/app_route_constants.dart';
+import 'package:neom_core/utils/enums/app_media_source.dart';
 import 'package:neom_core/utils/validator.dart';
 import 'package:sliding_up_panel/sliding_up_panel.dart';
 import '../../data/implementations/player_hive_controller.dart';
 import '../../domain/models/media_lyrics.dart';
 import '../../domain/use_cases/audio_player_service.dart';
+import '../../neom_audio_handler.dart';
 import '../../utils/constants/audio_player_route_constants.dart';
 import '../../utils/audio_item_source_availability.dart';
 import '../../utils/enums/lyrics_source.dart';
@@ -499,6 +501,18 @@ class AudioPlayerController extends SintController
 
   @override
   void goToOwnerProfile() async {
+    if (NeomAudioHandler.isPublicDomainMediaItem(mediaItem.value) ||
+        appMediaItem.value.mediaSource == AppMediaSource.publicDomain) {
+      final creator =
+          (mediaItem.value?.artist?.trim().isNotEmpty ?? false)
+              ? mediaItem.value!.artist
+              : appMediaItem.value.ownerName;
+      AppUtilities.showSnackBar(
+        message: NeomAudioHandler.publicDomainCreditMessage(creator),
+      );
+      return;
+    }
+
     AppConfig.logger.i('goToOwnerProfile for ${appMediaItem.value.ownerId}');
 
     String ownerId = appMediaItem.value.ownerId ?? '';

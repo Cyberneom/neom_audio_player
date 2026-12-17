@@ -25,21 +25,36 @@ class CaseteListenClock {
   String? _itemId;
   Stopwatch? _window;
   bool _audible = false;
+  bool _muted = false;
 
   /// The item whose time is being measured.
   String? get itemId => _itemId;
 
+  /// True when the player is playing/ready AND not muted.
+  bool get isEffectivelyAudible => _audible && !_muted;
+
   /// Seconds heard of the current item in the open window.
   int get elapsedSeconds => _window?.elapsed.inSeconds ?? 0;
 
-  /// Reports whether audio is audible right now (playing and ready).
-  void setAudible(bool audible) {
-    _audible = audible;
-    if (audible) {
+  void _syncStopwatch() {
+    if (isEffectivelyAudible) {
       _window?.start();
     } else {
       _window?.stop();
     }
+  }
+
+  /// Reports whether audio is audible right now (playing and ready).
+  void setAudible(bool audible) {
+    _audible = audible;
+    _syncStopwatch();
+  }
+
+  /// Reports whether player output is muted (volume ~0). Muted playback never
+  /// accrues royalty-eligible CASETE listening time.
+  void setMuted(bool muted) {
+    _muted = muted;
+    _syncStopwatch();
   }
 
   /// Moves the clock to [itemId] and returns the previous item's window,
@@ -49,7 +64,7 @@ class CaseteListenClock {
     final closed = _itemId == null ? null : takeWindow();
     _itemId = itemId;
     _window = _newStopwatch();
-    if (_audible) _window!.start();
+    _syncStopwatch();
     return closed;
   }
 

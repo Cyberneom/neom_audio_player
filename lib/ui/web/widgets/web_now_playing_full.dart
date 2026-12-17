@@ -71,6 +71,18 @@ class _WebNowPlayingFullState extends State<WebNowPlayingFull> {
 
   /// Navigates to the artist profile (or current user profile if ownerId matches).
   Future<void> _navigateToArtist(String? ownerId) async {
+    final activeItem = Sint.isRegistered<MiniPlayerController>()
+        ? Sint.find<MiniPlayerController>().mediaItem.value
+        : null;
+    if (NeomAudioHandler.isPublicDomainMediaItem(activeItem)) {
+      AppUtilities.showSnackBar(
+        message: NeomAudioHandler.publicDomainCreditMessage(
+          activeItem?.artist ?? _artistName,
+        ),
+      );
+      return;
+    }
+
     String targetId = _artistId ?? ownerId ?? '';
     if (targetId.isEmpty) {
       AppUtilities.showSnackBar(

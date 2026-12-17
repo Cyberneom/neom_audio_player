@@ -14,6 +14,7 @@ import 'package:neom_core/utils/enums/app_hive_box.dart';
 import 'package:neom_core/utils/enums/itemlist_type.dart';
 import 'package:neom_core/utils/enums/user_role.dart';
 
+import '../../../neom_audio_handler.dart';
 import '../../../utils/audio_player_utilities.dart';
 import '../../../utils/constants/audio_player_constants.dart';
 import '../../../utils/constants/audio_player_translation_constants.dart';
@@ -89,23 +90,57 @@ class NameNControls extends StatelessWidget {
                           GestureDetector(
                             child: Obx(() {
                               final artist = controller.mediaItemArtist.value.trim();
-                              final displayArtist = (artist.isNotEmpty && artist != 'null') 
-                                  ? artist 
+                              final displayArtist = (artist.isNotEmpty && artist != 'null')
+                                  ? artist
                                   : AppTranslationConstants.unknown.tr.capitalizeFirst;
-                              return Text(
-                                displayArtist,
-                                style: TextStyle(
-                                  fontSize: titleBoxHeight / 6.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.white70,
-                                ),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              final isPublicDomain =
+                                  NeomAudioHandler.isPublicDomainMediaItem(
+                                    controller.mediaItem.value,
+                                  );
+                              return Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isPublicDomain) ...[
+                                    const Icon(
+                                      Icons.public_rounded,
+                                      size: 14,
+                                      color: Colors.lightBlueAccent,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      displayArtist,
+                                      style: TextStyle(
+                                        fontSize: titleBoxHeight / 6.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.white70,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
                               );
                             }),
-                            onTap: () => (controller.mediaItem.value?.extras!['ownerEmail']?.isEmpty ?? true) ? {}
-                                : controller.goToOwnerProfile(),
+                            onTap: () {
+                              final isPublicDomain =
+                                  NeomAudioHandler.isPublicDomainMediaItem(
+                                    controller.mediaItem.value,
+                                  );
+                              if (isPublicDomain) {
+                                controller.goToOwnerProfile();
+                                return;
+                              }
+                              if (controller.mediaItem.value?.extras?['ownerEmail']
+                                      ?.toString()
+                                      .isNotEmpty ??
+                                  false) {
+                                controller.goToOwnerProfile();
+                              }
+                            },
                           ),
                           Obx(() => controller.mediaItemAlbum.isNotEmpty ? TextButton(
                             onPressed: () {

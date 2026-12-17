@@ -49,6 +49,7 @@ import 'utils/audio_cache_policy.dart';
 import 'utils/audio_player_stats.dart';
 import 'utils/audio_quality_swap.dart';
 import 'utils/casete_listen_clock.dart';
+import 'utils/casete_playback_validator.dart';
 import 'utils/casete_session_fields.dart';
 import 'utils/constants/audio_player_constants.dart';
 import 'utils/constants/audio_player_translation_constants.dart';
@@ -136,6 +137,16 @@ class NeomAudioHandler extends BaseAudioHandler
       return true;
     }
     return extras['ownerId']?.toString() == 'neom_public_domain';
+  }
+
+  /// Friendly attribution snackbar copy when a user taps the author/creator of
+  /// a public-domain work (which has no platform profile).
+  static String publicDomainCreditMessage(String? authorName) {
+    final clean = (authorName ?? '').trim();
+    if (clean.isNotEmpty && clean.toLowerCase() != 'null') {
+      return 'Obra de dominio público. Gracias a $clean por compartir este legado.';
+    }
+    return 'Obra de dominio público. Gracias a quien la creó por compartir este legado.';
   }
 
   AudioAdBreakSpec? get currentAdBreakSpec =>
@@ -500,7 +511,15 @@ class NeomAudioHandler extends BaseAudioHandler
       ).whereType<MediaItem>().distinct().listen(mediaItem.add),
     );
 
-    // Listening time counts only while audio is audible.
+    // Listening time counts only while audio is audible and non-muted.
+    _listenClock.setMuted(player.volume < CasetePlaybackValidator.minAudibleVolume);
+    _subscriptions.add(
+      player.volumeStream.listen(
+        (vol) => _listenClock.setMuted(
+          vol < CasetePlaybackValidator.minAudibleVolume,
+        ),
+      ),
+    );
     _subscriptions.add(
       player.playerStateStream.listen(
         (state) => _listenClock.setAudible(
@@ -1717,14 +1736,19 @@ class NeomAudioHandler extends BaseAudioHandler
     await setListeners();
   }
 
-  /// Clears in-memory playback when the app crosses the guest/auth boundary.
-  /// This prevents both exposing an authenticated queue to a guest and later
-  /// attributing a guest queue to a newly signed-in account.
+  /// Enforces personal playback state boundaries when crossing guest/auth:
+  /// - Authenticated -> Guest (logout): stops playback and wipes in-memory
+  ///   queue/history so a guest never sees the prior account's personal queue.
+  /// - Guest -> Authenticated (login): preserves active playback/queue (such as
+  ///   an offline-first public-domain audiobook) so signing in never cuts off
+  ///   what the user was listening to, while still resetting the CASETE listen
+  ///   clock so pre-login guest minutes are never billed as royalties, and
+  ///   immediately persisting the active queue/position to Hive.
   Future<void> enforcePersonalStateBoundary() async {
     final canPersist = AppConfig.instance.canPersistUserActivity;
+    final previousCanPersist = _lastPersonalAccessAllowed;
     final sessionChanged =
-        _lastPersonalAccessAllowed != null &&
-        _lastPersonalAccessAllowed != canPersist;
+        previousCanPersist != null && previousCanPersist != canPersist;
     _lastPersonalAccessAllowed = canPersist;
 
     // Refresh/reset settings before any new queue is materialized. Without
@@ -1734,6 +1758,28 @@ class NeomAudioHandler extends BaseAudioHandler
 
     if (!sessionChanged) return;
 
+    // Never attribute pre-transition listening minutes to CASETE royalties.
+    _listenClock.clear();
+    _clockItem = null;
+    _windowPersistable = false;
+
+    final loggingInWithActivePlayback =
+        previousCanPersist == false &&
+        canPersist &&
+        (currentMediaItem != null || queue.value.isNotEmpty);
+
+    if (loggingInWithActivePlayback) {
+      await addLastQueue(queue.value);
+      await playerHiveController.setLastIndexAndPos(
+        player.currentIndex ?? 0,
+        player.position.inSeconds,
+      );
+      AppConfig.logger.d(
+        'Preserved active audio playback across guest -> authenticated login.',
+      );
+      return;
+    }
+
     await player.stop();
     await player.setAudioSources([]);
     currentMediaItem = null;
@@ -1741,9 +1787,6 @@ class NeomAudioHandler extends BaseAudioHandler
     queue.add(const <MediaItem>[]);
     _recentSubject.add(const <MediaItem>[]);
     _currentItemLiked = false;
-    _listenClock.clear();
-    _clockItem = null;
-    _windowPersistable = false;
     AppConfig.logger.d(
       'Cleared audio state after crossing the guest/auth boundary.',
     );
@@ -2487,14 +2530,18 @@ class NeomAudioHandler extends BaseAudioHandler
       return;
     }
 
-    final int secondsListened = window.seconds;
-    if (secondsListened < AudioPlayerConstants.minCaseteSeconds) {
+    final int trackDurationSec = item.duration?.inSeconds ?? 0;
+    final validation = CasetePlaybackValidator.evaluate(
+      rawSeconds: window.seconds,
+      totalTrackDurationSeconds: trackDurationSec,
+    );
+    if (!validation.isValid) {
       AppConfig.logger.d(
-        "CASETE ALG: ${secondsListened}s is under "
-        "${AudioPlayerConstants.minCaseteSeconds}s. Not saved.",
+        "CASETE ALG: ${window.seconds}s rejected (${validation.rejectionReason}). Not saved.",
       );
       return;
     }
+    final int secondsListened = validation.verifiedSeconds;
 
     // Every account's listening is recorded — creators see their whole
     // audience — but only a paying member who owns no release funds

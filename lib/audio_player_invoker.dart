@@ -577,6 +577,71 @@ class AudioPlayerInvoker
   }
 
   @override
+  Future<void> seek(Duration position) async {
+    final handler = _existingHandler;
+    if (handler == null) return;
+    await handler.seek(position);
+  }
+
+  @override
+  Duration get currentPosition =>
+      _existingHandler?.player.position ?? Duration.zero;
+
+  @override
+  String? get currentMediaItemId =>
+      _existingHandler?.currentMediaItem?.id ??
+      _existingHandler?.mediaItem.value?.id;
+
+  @override
+  Future<bool> addToQueue(AppMediaItem item) async {
+    final handler = _existingHandler ?? await getOrInitAudioHandler();
+    if (handler == null) return false;
+    final mediaItem = MediaItemMapper.fromAppMediaItem(item: item);
+    final active = handler.mediaItem.value ?? handler.currentMediaItem;
+    if (active == null) {
+      await init(mediaItems: [item], index: 0, recommend: false, playItem: true);
+      return true;
+    }
+    if (handler.queue.value.any((q) => q.id == mediaItem.id)) {
+      return false;
+    }
+    await handler.addQueueItem(mediaItem);
+    return true;
+  }
+
+  @override
+  Future<bool> playNext(AppMediaItem item) async {
+    final handler = _existingHandler ?? await getOrInitAudioHandler();
+    if (handler == null) return false;
+    final mediaItem = MediaItemMapper.fromAppMediaItem(item: item);
+    final active = handler.mediaItem.value ?? handler.currentMediaItem;
+    if (active == null) {
+      await init(mediaItems: [item], index: 0, recommend: false, playItem: true);
+      return true;
+    }
+    final currentQueue = handler.queue.value;
+    final activeIndex = currentQueue.indexWhere((q) => q.id == active.id);
+    final targetIndex = activeIndex >= 0
+        ? activeIndex + 1
+        : currentQueue.length;
+    final existingIndex = currentQueue.indexWhere((q) => q.id == mediaItem.id);
+    if (existingIndex >= 0) {
+      if (existingIndex != targetIndex &&
+          targetIndex <= currentQueue.length - 1) {
+        await handler.moveQueueItem(existingIndex, targetIndex);
+      }
+      return true;
+    }
+    await handler.addQueueItem(mediaItem);
+    final updatedQueue = handler.queue.value;
+    final insertedIndex = updatedQueue.length - 1;
+    if (insertedIndex > targetIndex) {
+      await handler.moveQueueItem(insertedIndex, targetIndex);
+    }
+    return true;
+  }
+
+  @override
   Future<void> stop() async {
     await audioHandler?.stop();
     if (_ephemeralGrant != null) {
